@@ -38,6 +38,10 @@ jobs:
       - name: Install system dependencies
         run: |
           sudo apt-get update
+          # Add LLVM 23 repository (Ubuntu 24.04 noble)
+          curl -fsSL https://apt.llvm.org/llvm-snapshot.gpg.key | sudo tee /etc/apt/trusted.gpg.d/apt.llvm.org.asc >/dev/null
+          echo "deb http://apt.llvm.org/noble/ llvm-toolchain-noble-23 main" | sudo tee /etc/apt/sources.list.d/llvm-23.list
+          sudo apt-get update
           sudo apt-get install -y \
             clang-23 lld-23 libclang-23-dev \
             llvm-23-dev libpolly-23-dev \
@@ -111,6 +115,10 @@ jobs:
       - name: Install system dependencies
         run: |
           sudo apt-get update
+          # Add LLVM 23 repository (Ubuntu 24.04 noble)
+          curl -fsSL https://apt.llvm.org/llvm-snapshot.gpg.key | sudo tee /etc/apt/trusted.gpg.d/apt.llvm.org.asc >/dev/null
+          echo "deb http://apt.llvm.org/noble/ llvm-toolchain-noble-23 main" | sudo tee /etc/apt/sources.list.d/llvm-23.list
+          sudo apt-get update
           sudo apt-get install -y \
             clang-23 lld-23 libclang-23-dev \
             llvm-23-dev
@@ -177,6 +185,10 @@ jobs:
 
       - name: Install system dependencies
         run: |
+          sudo apt-get update
+          # Add LLVM 23 repository (Ubuntu 24.04 noble)
+          curl -fsSL https://apt.llvm.org/llvm-snapshot.gpg.key | sudo tee /etc/apt/trusted.gpg.d/apt.llvm.org.asc >/dev/null
+          echo "deb http://apt.llvm.org/noble/ llvm-toolchain-noble-23 main" | sudo tee /etc/apt/sources.list.d/llvm-23.list
           sudo apt-get update
           sudo apt-get install -y \
             clang-23 lld-23 libclang-23-dev \
