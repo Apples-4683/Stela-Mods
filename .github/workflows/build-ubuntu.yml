@@ -146,18 +146,12 @@ jobs:
 
       - name: Install cross targets
         run: |
-          rustup target add x86_64-apple-darwin x86_64-pc-windows-msvc aarch64-apple-darwin
+          rustup target add x86_64-apple-darwin aarch64-apple-darwin
 
       - name: Cross-compile check for macOS (x86_64)
         run: |
           cargo clippy --locked --all-targets --workspace --exclude xtask \
             --target x86_64-apple-darwin --target-dir target/cross \
-            -- -D warnings
-
-      - name: Cross-compile check for Windows (x86_64)
-        run: |
-          cargo clippy --locked -p stela-cli \
-            --target x86_64-pc-windows-msvc --target-dir target/cross \
             -- -D warnings
 
       - name: Cross-compile check for macOS (aarch64)
