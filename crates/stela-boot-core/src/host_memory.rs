@@ -46,7 +46,7 @@ const HEAP_SHARE: u64 = 8;
 /// million free extents, the largest 194-272 MiB, and peaked at 4063 MiB
 /// when NAK compiled Core Animation's generic shader 8 hours in: defined
 /// at that window, the target would leave such a session 33 MiB.
-const HEAP_TARGET: u64 = 4 * GIB;
+const HEAP_TARGET: u64 = 8 * GIB;
 /// The guest DRAM [`HEAP_TARGET`] leaves at least: twice [`GUEST_FLOOR`].
 /// A guest under it keeps the heap's share or floor, so 8 GiB hosts boot
 /// with what they had.
