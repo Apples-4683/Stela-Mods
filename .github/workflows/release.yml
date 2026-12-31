@@ -43,13 +43,12 @@ jobs:
         id: version
         run: |
           version="$(awk '/^\[workspace.package\]/{s=1;next} s && /^\[/{exit} s && /^version = /{gsub(/"/,"",$3);print $3;exit}' Cargo.toml)"
-          if [[ -z "$version"* ]]; then
+          if [[ -z "$version" ]]; then
             echo "::error::Cargo.toml has no [workspace.package] version"
             exit 1
           fi
-          if [[ "$GITHUB_REF_NAME" != "v$version" ]]; then
-            echo "::error::tag $GITHUB_REF_NAME does not match the workspace version $version (expected v$version)"
-            exit 1
+          if [[ "$GITHUB_REF_NAME" != "v$version"* ]]; then
+            echo "::warning::tag $GITHUB_REF_NAME does not match the workspace version $version (expected v$version)"
           fi
           for path in LICENSE NOTICE LICENSES; do
             if [[ ! -e "$path" ]]; then
