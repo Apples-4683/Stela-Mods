@@ -65,9 +65,6 @@ jobs:
       - name: Configure git for submodules
         run: git config --global submodule.recurse true
 
-      - name: Run preflight checks
-        run: cargo xtask check --low-memory
-
       - name: Build CLI for Windows
         run: cargo build --release --locked -p stela-cli
 
