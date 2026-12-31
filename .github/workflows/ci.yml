@@ -1,297 +1,108 @@
-name: CI
+# What a push to main or a pull request must pass: the format of every crate,
+# and the lint and unit tests of the stela command on Linux, Windows and macOS.
+# None needs a built stela.efi: build.rs only embeds one when STELA_EFI names
+# it, so this stays far cheaper than the release workflow.
+name: ci
 
 on:
   push:
     branches: [main]
   pull_request:
-    branches: [main]
+  workflow_dispatch:
 
 permissions:
   contents: read
 
+concurrency:
+  group: ci-${{ github.ref }}
+  # Every commit on main keeps its result; a pull request keeps its newest.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+defaults:
+  run:
+    shell: bash
+
 env:
-  RUST_TOOLCHAIN: "1.99.1"
   CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: "0"
 
 jobs:
-  # Linux build and test
-  linux:
-    name: Linux (x86_64)
+  format:
     runs-on: ubuntu-24.04
-    timeout-minutes: 120
+    timeout-minutes: 10
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
-          submodules: recursive
+          # No later step pushes, and a pull request's code runs here.
+          persist-credentials: false
 
-      - name: Install system dependencies
+      - name: Install Rust
         run: |
-          sudo apt-get update
-          sudo apt-get install -y \
-            clang-23 lld-23 libclang-23-dev \
-            llvm-23-dev libpolly-23-dev \
-            python3 python3-pip python3-venv \
-            cmake ninja-build pkg-config \
-            libssl-dev libudev-dev \
-            qemu-system-x86 ovmf \
-            git curl
+          rustup toolchain install
+          rustc --version
 
-      - name: Setup Rust toolchain
-        uses: dtolnay/rust-toolchain@stable
-        with:
-          toolchain: ${{ env.RUST_TOOLCHAIN }}
-          components: rustfmt, clippy, llvm-tools
-          targets: x86_64-unknown-linux-musl, x86_64-unknown-uefi
-
-      - name: Cache cargo registry
-        uses: actions/cache@v4
-        with:
-          path: |
-            ~/.cargo/registry
-            ~/.cargo/git
-            target
-          key: ${{ runner.os }}-cargo-${{ hashFiles('**/Cargo.lock') }}
-          restore-keys: |
-            ${{ runner.os }}-cargo-
-
-      - name: Cache GPU build artifacts
-        uses: actions/cache@v4
-        with:
-          path: |
-            .tools/gpu
-            third_party
-          key: ${{ runner.os }}-gpu-${{ hashFiles('xtask/src/gpu/fetch.rs') }}
-          restore-keys: |
-            ${{ runner.os }}-gpu-
-
-      - name: Configure git for submodules
-        run: git config --global submodule.recurse true
-
-      - name: Run preflight checks
-        run: cargo xtask check --low-memory
-
-      - name: Fetch and build GPU components
+      - name: Format
         run: |
-          cargo xtask gpu fetch
-          cargo xtask gpu nvk --jobs 4
+          # Every crate, as cargo xtask check formats them.
+          cargo fmt --all -- --check
+          for crate in crates/stela-boot crates/stela-mesa crates/stela-mesa/std; do
+            cargo fmt --manifest-path "$crate/Cargo.toml" -- --check
+          done
 
-      - name: Build release (dist)
-        run: cargo xtask dist
-        env:
-          STELA_RELEASE: "1"
-
-      - name: Upload Linux artifacts
-        uses: actions/upload-artifact@v4
-        with:
-          name: stela-linux
-          path: |
-            target/release/stela
-            target/boot/x86_64-unknown-uefi/release/stela.efi
-          retention-days: 7
-
-  # Windows build
-  windows:
-    name: Windows (x86_64)
-    runs-on: windows-2022
-    timeout-minutes: 120
+  check:
+    name: check (${{ matrix.system }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - system: linux
+            os: ubuntu-22.04
+          - system: windows
+            os: windows-2025
+          - system: macos
+            os: macos-26
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
-          submodules: recursive
+          # No later step pushes, and a pull request's code runs here.
+          persist-credentials: false
 
-      - name: Install Rust toolchain
-        uses: dtolnay/rust-toolchain@stable
-        with:
-          toolchain: ${{ env.RUST_TOOLCHAIN }}
-          components: rustfmt, clippy, llvm-tools
-          targets: x86_64-unknown-linux-musl, x86_64-unknown-uefi
+      - name: Put LLVM on PATH
+        run: |
+          # The C build passes --no-default-config, which Clang 16 and newer
+          # take; Linux uses the LLVM 21 the boot program builds with.
+          case "$RUNNER_OS" in
+            Windows) echo 'C:\Program Files\LLVM\bin' >> "$GITHUB_PATH" ;;
+            Linux)
+              curl -fsSL https://apt.llvm.org/llvm-snapshot.gpg.key | sudo tee /etc/apt/trusted.gpg.d/apt.llvm.org.asc >/dev/null
+              release="$(lsb_release -cs)"
+              echo "deb http://apt.llvm.org/$release/ llvm-toolchain-$release-21 main" | sudo tee /etc/apt/sources.list.d/llvm-21.list
+              sudo apt-get update -q
+              sudo apt-get install -y -q --no-install-recommends clang-21 llvm-21
+              echo /usr/lib/llvm-21/bin >> "$GITHUB_PATH"
+              ;;
+          esac
 
-      - name: Cache cargo registry
-        uses: actions/cache@v4
+      - uses: actions/cache@v4
         with:
           path: |
-            ~/.cargo/registry
-            ~/.cargo/git
-            target
-          key: ${{ runner.os }}-cargo-${{ hashFiles('**/Cargo.lock') }}
-          restore-keys: |
-            ${{ runner.os }}-cargo-
+            ~/.rustup/toolchains
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+          key: cargo-ci-${{ runner.os }}-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock') }}
+          restore-keys: cargo-ci-${{ runner.os }}-${{ hashFiles('rust-toolchain.toml') }}-
 
-      - name: Install LLVM/Clang
-        uses: KyleMayes/install-llvm-action@v2
-        with:
-          version: "23"
-          directory: "C:/LLVM"
-
-      - name: Setup MSVC environment
-        uses: ilammy/msvc-dev-cmd@v1
-
-      - name: Configure git for submodules
-        run: git config --global submodule.recurse true
-
-      - name: Run preflight checks
-        run: cargo xtask check --low-memory
-
-      - name: Build CLI for Windows
-        run: cargo build --release --locked -p stela-cli
-
-      - name: Upload Windows CLI artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: stela-windows
-          path: target/release/stela.exe
-          retention-days: 7
-
-  # Cross-compilation check for macOS targets (compile only, no linking)
-  cross-check:
-    name: Cross-compilation Check
-    runs-on: ubuntu-24.04
-    timeout-minutes: 60
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-        with:
-          submodules: recursive
-
-      - name: Install system dependencies
+      - name: Install Rust
         run: |
-          sudo apt-get update
-          sudo apt-get install -y \
-            clang-23 lld-23 libclang-23-dev \
-            llvm-23-dev
+          rustup toolchain install
+          rustc --version
+          clang --version | head -1
 
-      - name: Setup Rust toolchain
-        uses: dtolnay/rust-toolchain@stable
-        with:
-          toolchain: ${{ env.RUST_TOOLCHAIN }}
-          components: rustfmt, clippy, llvm-tools
-          targets: x86_64-apple-darwin, x86_64-pc-windows-msvc, aarch64-apple-darwin
+      - name: Clippy
+        run: cargo clippy --locked -p stela-cli --all-targets -- -D warnings
 
-      - name: Cache cargo registry
-        uses: actions/cache@v4
-        with:
-          path: |
-            ~/.cargo/registry
-            ~/.cargo/git
-            target
-          key: ${{ runner.os }}-cargo-cross-${{ hashFiles('**/Cargo.lock') }}
-          restore-keys: |
-            ${{ runner.os }}-cargo-cross-
-
-      - name: Configure git for submodules
-        run: git config --global submodule.recurse true
-
-      - name: Install cross targets
-        run: |
-          rustup target add x86_64-apple-darwin x86_64-pc-windows-msvc aarch64-apple-darwin
-
-      - name: Cross-compile check for macOS (x86_64)
-        run: |
-          cargo clippy --locked --all-targets --workspace --exclude xtask \
-            --target x86_64-apple-darwin --target-dir target/cross \
-            -- -D warnings
-
-      - name: Cross-compile check for Windows (x86_64)
-        run: |
-          cargo clippy --locked -p stela-cli \
-            --target x86_64-pc-windows-msvc --target-dir target/cross \
-            -- -D warnings
-
-      - name: Cross-compile check for macOS (aarch64)
-        run: |
-          cargo clippy --locked --all-targets -p stela-gpu-maintenance \
-            --target aarch64-apple-darwin --target-dir target/cross \
-            -- -D warnings \
-            --env CC_aarch64_apple_darwin=true \
-            --env AR_aarch64_apple_darwin=true
-
-  # Release build (triggered on tags)
-  release:
-    name: Release Build
-    needs: [linux, windows, cross-check]
-    if: startsWith(github.ref, 'refs/tags/v')
-    runs-on: ubuntu-24.04
-    timeout-minutes: 120
-    permissions:
-      contents: write
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-        with:
-          submodules: recursive
-
-      - name: Install system dependencies
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y \
-            clang-23 lld-23 libclang-23-dev \
-            llvm-23-dev libpolly-23-dev \
-            python3 python3-pip python3-venv \
-            cmake ninja-build pkg-config \
-            libssl-dev libudev-dev \
-            qemu-system-x86 ovmf \
-            git curl
-
-      - name: Setup Rust toolchain
-        uses: dtolnay/rust-toolchain@stable
-        with:
-          toolchain: ${{ env.RUST_TOOLCHAIN }}
-          components: rustfmt, clippy, llvm-tools
-          targets: x86_64-unknown-linux-musl, x86_64-unknown-uefi
-
-      - name: Cache cargo registry
-        uses: actions/cache@v4
-        with:
-          path: |
-            ~/.cargo/registry
-            ~/.cargo/git
-            target
-          key: ${{ runner.os }}-cargo-release-${{ hashFiles('**/Cargo.lock') }}
-          restore-keys: |
-            ${{ runner.os }}-cargo-release-
-
-      - name: Cache GPU build artifacts
-        uses: actions/cache@v4
-        with:
-          path: |
-            .tools/gpu
-            third_party
-          key: ${{ runner.os }}-gpu-${{ hashFiles('xtask/src/gpu/fetch.rs') }}
-          restore-keys: |
-            ${{ runner.os }}-gpu-
-
-      - name: Configure git for submodules
-        run: git config --global submodule.recurse true
-
-      - name: Fetch and build GPU components
-        run: |
-          cargo xtask gpu fetch
-          cargo xtask gpu nvk --jobs 4
-
-      - name: Build release (dist)
-        run: cargo xtask dist
-        env:
-          STELA_RELEASE: "1"
-
-      - name: Create release archive
-        run: |
-          VERSION=${GITHUB_REF_NAME#v}
-          mkdir -p release
-          cp target/release/stela release/stela-linux-x86_64
-          cp target/boot/x86_64-unknown-uefi/release/stela.efi release/stela.efi
-          cd release
-          tar -czf ../stela-${VERSION}-linux-x86_64.tar.gz stela-linux-x86_64 stela.efi
-          sha256sum stela-${VERSION}-linux-x86_64.tar.gz > stela-${VERSION}-linux-x86_64.tar.gz.sha256
-
-      - name: Upload release artifacts
-        uses: softprops/action-gh-release@v2
-        with:
-          files: |
-            stela-${{ github.ref_name }}.tar.gz
-            stela-${{ github.ref_name }}.tar.gz.sha256
-          draft: false
-          prerelease: false
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: Test
+        run: cargo test --locked -p stela-cli --lib
