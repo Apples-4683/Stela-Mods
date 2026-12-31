@@ -19,7 +19,8 @@ const ALIGNMENT: u64 = 2 * MIB;
 /// per-block liveness takes NAK another 450 MiB for the compile. That
 /// peaked at 2150 MiB, and a boot with a fuller translation pack ran out of
 /// a 2304 MiB heap there.
-pub const HEAP_FLOOR: u64 = 2816 * MIB;
+/// Raised to 8 GiB for 16 GiB hosts that need a larger heap.
+pub const HEAP_FLOOR: u64 = 8 * GIB;
 /// Above the floor, the heap grows with the host to this: a larger host
 /// runs more and larger pipelines, apps and translation packs.
 pub const HEAP_CEILING: u64 = 16 * GIB;
@@ -103,7 +104,8 @@ const UPPER_BASE: u64 = 32 * MIB;
 const UPPER_GROWTH: u64 = 1024;
 /// The least guest DRAM Stela boots macOS with. Below it macOS spends its
 /// time paging; 26A434 reaches the desktop with 3.1 GiB.
-pub const GUEST_FLOOR: u64 = 3 * GIB;
+/// Lowered to 2 GiB to allow larger engine heap on 16 GiB hosts.
+pub const GUEST_FLOOR: u64 = 2 * GIB;
 /// The step [`Shortfall::needed`] is found in.
 const NEEDED_STEP: u64 = 256 * MIB;
 /// Free host RAM bytes per byte of the persistent translation pack the
