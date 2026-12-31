@@ -43,7 +43,7 @@ jobs:
         id: version
         run: |
           version="$(awk '/^\[workspace.package\]/{s=1;next} s && /^\[/{exit} s && /^version = /{gsub(/"/,"",$3);print $3;exit}' Cargo.toml)"
-          if [[ -z "$version" ]]; then
+          if [[ -z "$version"* ]]; then
             echo "::error::Cargo.toml has no [workspace.package] version"
             exit 1
           fi
