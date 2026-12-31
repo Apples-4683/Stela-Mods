@@ -84,7 +84,7 @@ jobs:
 
       - name: Fetch and build GPU components
         run: |
-          cargo xtask gpu fetch
+          cargo xtask gpu fetch --force
           cargo xtask gpu nvk --jobs 4
 
       - name: Build release (dist)
@@ -226,7 +226,7 @@ jobs:
 
       - name: Fetch and build GPU components
         run: |
-          cargo xtask gpu fetch
+          cargo xtask gpu fetch --force
           cargo xtask gpu nvk --jobs 4
 
       - name: Build release (dist)
