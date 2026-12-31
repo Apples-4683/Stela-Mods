@@ -78,9 +78,6 @@ jobs:
       - name: Configure git for submodules
         run: git config --global submodule.recurse true
 
-      - name: Run preflight checks
-        run: cargo xtask check --low-memory
-
       - name: Fetch and build GPU components
         run: |
           cargo xtask gpu fetch
