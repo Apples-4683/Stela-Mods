@@ -81,6 +81,17 @@ jobs:
           git config --global user.email "github-actions@github.com"
           git config --global user.name "GitHub Actions"
 
+      - name: Reset GPU submodule state
+        run: |
+          # `third_party/` is restored from the Actions cache, which can leave a
+          # submodule's working tree dirty (patches from a prior run still
+          # materialized, or a stale `git am`/`stela-series` state). `cargo xtask
+          # gpu fetch --force` then re-applies the patch series with `git am` on
+          # top of that non-pristine tree and aborts with "local changes would be
+          # overwritten by merge". Reset every submodule back to its pinned commit
+          # first so `git am` always starts from a clean checkout.
+          git submodule foreach 'git am --abort 2>/dev/null || true; git reset -q --hard HEAD'
+
       - name: Fetch and build GPU components
         run: |
           cargo xtask gpu fetch --force
