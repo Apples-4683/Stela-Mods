@@ -298,6 +298,8 @@ fn checkout(submodule: &Submodule) -> Result<()> {
                 .unwrap()
                 .write_all(patterns.as_bytes())?;
             ensure!(sparse.wait()?.success(), "git sparse-checkout failed");
+            // Reapply to remove files no longer in sparse patterns from prior runs.
+            exec(submodule.git().args(["sparse-checkout", "reapply"]))?;
         }
         None => exec(submodule.git().args(["sparse-checkout", "disable"]))?,
     }

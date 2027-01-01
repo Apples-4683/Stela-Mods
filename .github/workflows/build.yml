@@ -1,4 +1,4 @@
-name: Build Ubuntu
+name: Build
 
 on:
   push:
@@ -11,12 +11,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: build-ubuntu-${{ github.ref }}
+  group: build-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
-
-defaults:
-  run:
-    shell: bash
 
 env:
   RUST_TOOLCHAIN: "1.99.1"
@@ -24,7 +20,7 @@ env:
   CARGO_INCREMENTAL: "0"
 
 jobs:
-  build:
+  build-linux:
     name: Linux (x86_64)
     runs-on: ubuntu-24.04
     timeout-minutes: 120
@@ -104,6 +100,66 @@ jobs:
             target/boot/x86_64-unknown-uefi/release/stela.efi
           retention-days: 7
 
+  build-windows:
+    name: Windows (x86_64)
+    needs: build-linux
+    runs-on: windows-2022
+    timeout-minutes: 120
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+          persist-credentials: false
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: ${{ env.RUST_TOOLCHAIN }}
+          components: rustfmt, clippy, llvm-tools
+          targets: x86_64-unknown-linux-musl, x86_64-unknown-uefi
+
+      - name: Cache cargo registry
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: ${{ runner.os }}-cargo-${{ hashFiles('**/Cargo.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-cargo-
+
+      - name: Setup MSVC environment
+        uses: ilammy/msvc-dev-cmd@v1
+
+      - name: Configure git for submodules
+        run: |
+          git config --global submodule.recurse true
+          git config --global user.email "github-actions@github.com"
+          git config --global user.name "GitHub Actions"
+
+      - name: Download stela.efi from Linux build
+        uses: actions/download-artifact@v4
+        with:
+          name: stela-linux
+          path: efi
+
+      - name: Build CLI for Windows (with embedded EFI)
+        shell: pwsh
+        run: |
+          $env:STELA_EFI = "$PWD\efi\stela.efi"
+          cargo xtask dist
+        env:
+          STELA_RELEASE: "1"
+
+      - name: Upload Windows CLI artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: stela-windows
+          path: target/release/stela.exe
+          retention-days: 7
+
   cross-check:
     name: Cross-compilation Check
     runs-on: ubuntu-24.04
@@ -163,99 +219,3 @@ jobs:
           cargo clippy --locked --all-targets -p stela-gpu-maintenance \
             --target aarch64-apple-darwin --target-dir target/cross \
             -- -D warnings
-
-  release:
-    name: Release Build
-    needs: [build, cross-check]
-    if: startsWith(github.ref, 'refs/tags/v')
-    runs-on: ubuntu-24.04
-    timeout-minutes: 120
-    permissions:
-      contents: write
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-        with:
-          submodules: recursive
-          persist-credentials: false
-
-      - name: Install system dependencies
-        run: |
-          sudo apt-get update
-          # Add LLVM 23 repository (Ubuntu 24.04 noble)
-          curl -fsSL https://apt.llvm.org/llvm-snapshot.gpg.key | sudo tee /etc/apt/trusted.gpg.d/apt.llvm.org.asc >/dev/null
-          echo "deb http://apt.llvm.org/noble/ llvm-toolchain-noble-23 main" | sudo tee /etc/apt/sources.list.d/llvm-23.list
-          sudo apt-get update
-          sudo apt-get install -y \
-            clang-23 lld-23 libclang-23-dev \
-            llvm-23-dev libpolly-23-dev \
-            python3 python3-pip python3-venv \
-            cmake ninja-build pkg-config \
-            libssl-dev libudev-dev \
-            qemu-system-x86 ovmf \
-            git curl
-
-      - name: Setup Rust toolchain
-        uses: dtolnay/rust-toolchain@stable
-        with:
-          toolchain: ${{ env.RUST_TOOLCHAIN }}
-          components: rustfmt, clippy, llvm-tools
-          targets: x86_64-unknown-linux-musl, x86_64-unknown-uefi
-
-      - name: Cache cargo registry
-        uses: actions/cache@v4
-        with:
-          path: |
-            ~/.cargo/registry
-            ~/.cargo/git
-            target
-          key: ${{ runner.os }}-cargo-release-${{ hashFiles('**/Cargo.lock') }}
-          restore-keys: |
-            ${{ runner.os }}-cargo-release-
-
-      - name: Cache GPU build artifacts
-        uses: actions/cache@v4
-        with:
-          path: |
-            .tools/gpu
-            third_party
-          key: ${{ runner.os }}-gpu-${{ hashFiles('xtask/src/gpu/fetch.rs') }}
-          restore-keys: |
-            ${{ runner.os }}-gpu-
-
-      - name: Configure git for submodules
-        run: |
-          git config --global submodule.recurse true
-          git config --global user.email "github-actions@github.com"
-          git config --global user.name "GitHub Actions"
-
-      - name: Fetch and build GPU components
-        run: |
-          cargo xtask gpu fetch --force
-          cargo xtask gpu nvk --jobs 4
-
-      - name: Build release (dist)
-        run: cargo xtask dist
-        env:
-          STELA_RELEASE: "1"
-
-      - name: Create release archive
-        run: |
-          VERSION=${GITHUB_REF_NAME#v}
-          mkdir -p release
-          cp target/release/stela release/stela-linux-x86_64
-          cp target/boot/x86_64-unknown-uefi/release/stela.efi release/stela.efi
-          cd release
-          tar -czf ../stela-${VERSION}-linux-x86_64.tar.gz stela-linux-x86_64 stela.efi
-          sha256sum stela-${VERSION}-linux-x86_64.tar.gz > stela-${VERSION}-linux-x86_64.tar.gz.sha256
-
-      - name: Upload release artifacts
-        uses: softprops/action-gh-release@v2
-        with:
-          files: |
-            stela-${{ github.ref_name }}.tar.gz
-            stela-${{ github.ref_name }}.tar.gz.sha256
-          draft: false
-          prerelease: false
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
