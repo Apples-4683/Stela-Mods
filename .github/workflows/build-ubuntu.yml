@@ -80,7 +80,10 @@ jobs:
             ${{ runner.os }}-gpu-
 
       - name: Configure git for submodules
-        run: git config --global submodule.recurse true
+        run: |
+          git config --global submodule.recurse true
+          git config --global user.email "github-actions@github.com"
+          git config --global user.name "GitHub Actions"
 
       - name: Fetch and build GPU components
         run: |
@@ -222,7 +225,10 @@ jobs:
             ${{ runner.os }}-gpu-
 
       - name: Configure git for submodules
-        run: git config --global submodule.recurse true
+        run: |
+          git config --global submodule.recurse true
+          git config --global user.email "github-actions@github.com"
+          git config --global user.name "GitHub Actions"
 
       - name: Fetch and build GPU components
         run: |

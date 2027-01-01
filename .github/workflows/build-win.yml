@@ -53,17 +53,14 @@ jobs:
           restore-keys: |
             ${{ runner.os }}-cargo-
 
-      - name: Install LLVM/Clang
-        uses: KyleMayes/install-llvm-action@v2
-        with:
-          version: "23"
-          directory: "C:/LLVM"
-
       - name: Setup MSVC environment
         uses: ilammy/msvc-dev-cmd@v1
 
       - name: Configure git for submodules
-        run: git config --global submodule.recurse true
+        run: |
+          git config --global submodule.recurse true
+          git config --global user.email "github-actions@github.com"
+          git config --global user.name "GitHub Actions"
 
       - name: Build CLI for Windows
         run: cargo build --release --locked -p stela-cli
