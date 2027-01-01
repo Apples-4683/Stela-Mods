@@ -90,7 +90,19 @@ jobs:
           # top of that non-pristine tree and aborts with "local changes would be
           # overwritten by merge". Reset every submodule back to its pinned commit
           # first so `git am` always starts from a clean checkout.
-          git submodule foreach 'git am --abort 2>/dev/null || true; git reset -q --hard HEAD'
+          #
+          # A sparse-aware `git reset --hard` only rewrites files matching the
+          # submodule's active sparse patterns (`third_party/<name>.sparse`), so
+          # stale patched files outside them — e.g. kernel/sched/topology.c,
+          # materialized by the previous series' `git am` — survive the reset and
+          # later block a patch that touches them. Disable sparse checkout for
+          # just the reset so every tracked file is rewritten, then drop files
+          # the series had added that the pin's tree does not hold.
+          git submodule foreach '
+            git am --abort 2>/dev/null || true
+            git -c core.sparseCheckout=false reset -q --hard HEAD
+            git clean -qfd
+          '
 
       - name: Fetch and build GPU components
         run: |
