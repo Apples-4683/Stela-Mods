@@ -407,7 +407,12 @@ pub fn apply(
 
     match policy.sepfw_load_at_boot {
         Some(load) => writer.fill(CHOSEN, "sepfw-load-at-boot", boolean(load), "policy")?,
-        None => writer.keep(CHOSEN, "sepfw-load-at-boot", "template value")?,
+        None => writer.fill(
+            CHOSEN,
+            "sepfw-load-at-boot",
+            boolean(false),
+            "Stela does not preload SEP firmware during boot; it is loaded later by seputil",
+        )?,
     }
     writer.keep(CHOSEN, "cs-system-policy", "template value")?;
     writer.keep(CHOSEN, "osenvironment", "template value: normal macOS boot")?;
