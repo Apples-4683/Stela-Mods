@@ -168,6 +168,10 @@ jobs:
           name: stela-linux
           path: efi
 
+      - name: List downloaded EFI location
+        shell: pwsh
+        run: Get-ChildItem -Path efi -Recurse | Select-Object FullName
+
       - name: Build CLI for Windows (with embedded EFI)
         shell: pwsh
         run: |
