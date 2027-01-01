@@ -22,7 +22,7 @@ const ALIGNMENT: u64 = 2 * MIB;
 /// Set to 5.5 GiB for 16 GiB hosts: balances heap headroom (~2.8 GiB above
 /// 2.7 GiB baseline) with guest DRAM (~5.5 GiB). Estimated stable for 3-4
 /// hours; 8 GiB needed for 8+ hour sessions.
-pub const HEAP_FLOOR: u64 = 5632 * MIB;  // 5.5 GiB
+pub const HEAP_FLOOR: u64 = 5632 * MIB; // 5.5 GiB
 /// Above the floor, the heap grows with the host to this: a larger host
 /// runs more and larger pipelines, apps and translation packs.
 pub const HEAP_CEILING: u64 = 16 * GIB;

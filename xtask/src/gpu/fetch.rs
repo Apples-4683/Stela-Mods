@@ -31,7 +31,7 @@ const COMMITTER_EMAIL: &str = "stela@localhost";
 
 /// How `checkout` applies the series: each commit by its patch's author and
 /// date, committed by Stela ([`COMMITTER_EMAIL`]) at that date.
-const AM: [&str; 8] = [
+const AM: [&str; 9] = [
     "-c",
     "user.name=Stela",
     "-c",
@@ -39,6 +39,7 @@ const AM: [&str; 8] = [
     "am",
     "-q",
     "--3way",
+    "--whitespace=fix",
     "--committer-date-is-author-date",
 ];
 

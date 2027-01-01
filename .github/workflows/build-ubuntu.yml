@@ -159,11 +159,10 @@ jobs:
 
       - name: Cross-compile check for macOS (aarch64)
         run: |
+          CC_aarch64_apple_darwin=true AR_aarch64_apple_darwin=true \
           cargo clippy --locked --all-targets -p stela-gpu-maintenance \
             --target aarch64-apple-darwin --target-dir target/cross \
-            -- -D warnings \
-            --env CC_aarch64_apple_darwin=true \
-            --env AR_aarch64_apple_darwin=true
+            -- -D warnings
 
   release:
     name: Release Build
